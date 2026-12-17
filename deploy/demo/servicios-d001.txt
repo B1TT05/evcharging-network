@@ -1,3 +1,4 @@
+# Servicios de ejemplo para el modo fichero: evcharging driver --services <fichero>
 CP_01
 CP_02
 CP_03

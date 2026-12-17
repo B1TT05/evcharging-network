@@ -107,7 +107,7 @@ detecta altas, bajas y cambios de ubicación con una sincronización cada 5 s.
 ### Punto de recarga (`evcharging.cp`)
 
 - **Engine**: simulador del cargador. Puede funcionar en modo interactivo
-  (teclas) o automático (`--auto`, para demos). Cifra la telemetría y lleva un
+  (teclas o panel web con `--web-port`) o automático (`--auto`, para demos). Cifra la telemetría y lleva un
   **diario** en disco con la sesión en curso: tras un reinicio, envía el cierre
   pendiente en cuanto recibe la clave. Solo borra el diario cuando Kafka
   confirma la entrega (`flush`).
@@ -115,12 +115,22 @@ detecta altas, bajas y cambios de ubicación con una sincronización cada 5 s.
   mantiene las dos conexiones (Engine local y Central remota) con reconexión
   exponencial. Si pierde al Engine informa a la Central de avería.
 
+### Paneles web
+
+Los tres paneles (Central, conductor y CP) comparten `evcharging.common.web`:
+cabeceras de seguridad y CSP, el WebSocket `/ws` sobre un `EventHub` y los
+estilos comunes servidos en `/assets`. El estado se empuja por WebSocket y cada
+acción devuelve también el estado nuevo, así que la interfaz no depende de que
+llegue el siguiente mensaje.
+
 ### Driver y Weather
 
 - **Driver**: publica peticiones y escucha su topic privado. En modo fichero
   ejecuta los servicios uno tras otro: espera el ticket de cada uno y deja
   4 s entre ellos. Ignora los eventos anteriores a cada petición y asocia el
-  ticket a su sesión.
+  ticket a su sesión. Con `--web-port` sirve un panel propio: una sola
+  petición activa a la vez y su fase (solicitada, autorizada, cargando) se
+  conserva para quien abra el panel a mitad de una carga.
 - **Weather**: consulta una vez por ciudad y ciclo. El proveedor es
   intercambiable (`openweather` o `static`) e informa a la Central del estado
   del proveedor.

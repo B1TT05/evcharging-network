@@ -1,4 +1,6 @@
-CP_03
+# Servicios del conductor automático D002 (uno por línea).
+# CP_01 se deja para las pruebas manuales desde los paneles.
 CP_02
+CP_03
 CP_99
-CP_01
+CP_02

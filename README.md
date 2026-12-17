@@ -19,6 +19,11 @@ un centro de control web.
 - **Centro de control web**: estado en tiempo real (WebSocket) de cada punto
   de recarga, sesiones, conductores, eventos, KPIs de energía y facturación.
   En modo operador permite parar, reanudar y revocar claves.
+- **Panel del conductor**: ve la red en vivo, pide una recarga con un clic,
+  sigue la energía y el importe mientras carga y guarda sus tickets.
+- **Panel de cada punto de recarga**: la consola local del cargador. Muestra
+  su estado, la sesión y la clave, y permite enchufar, desenchufar, simular
+  una avería o una clave incorrecta.
 - **Alta segura de cargadores** (Registry, HTTPS): cada punto recibe un token
   único. En base de datos solo se guarda su hash. Con ese token obtiene su
   clave de cifrado.
@@ -77,9 +82,9 @@ flowchart LR
 |---|---|---|
 | **Central** | Autoriza recargas, mantiene el estado de la red, factura, audita. Sirve la API REST y el panel. | `evcharging central` |
 | **Registry** | Alta, baja y autenticación de puntos de recarga. Emite y renueva claves. | `evcharging registry` |
-| **Engine** | Simula el hardware del cargador: enchufar, desenchufar, averías y consumo. | `evcharging engine` |
+| **Engine** | Simula el hardware del cargador: enchufar, desenchufar, averías y consumo. Panel web opcional. | `evcharging engine --web-port 8101` |
 | **Monitor** | Puente entre el Engine y la Central. Se registra solo, distribuye la clave y vigila al Engine. | `evcharging monitor` |
-| **Driver** | Aplicación del conductor: interactiva o con un fichero de servicios. | `evcharging driver` |
+| **Driver** | Aplicación del conductor: panel web, consola interactiva o fichero de servicios. | `evcharging driver --web-port 9001` |
 | **Weather** | Lecturas meteorológicas y alertas por helada. | `evcharging weather` |
 
 Más detalle en [docs/arquitectura.md](docs/arquitectura.md).
@@ -89,17 +94,38 @@ Más detalle en [docs/arquitectura.md](docs/arquitectura.md).
 Requisitos: Docker con Compose v2.
 
 ```bash
-docker build -t evcharging:1.0.0 .
+docker build -t evcharging:1.1.0 .
 docker compose up -d
 ```
 
-Abra **http://localhost:8080**. La demo levanta 13 contenedores:
+La demo levanta 13 contenedores (Kafka, PostgreSQL, Registry, Central, el
+servicio de clima, 3 puntos de recarga y 2 conductores) y tres paneles:
 
-- Kafka y PostgreSQL.
-- Registry y Central.
-- El servicio de clima.
-- 3 puntos de recarga (Alicante 22 kW, Madrid 50 kW y Teruel 11 kW).
-- 2 conductores que piden recargas sin parar.
+| Panel | URL | Qué es |
+|---|---|---|
+| Centro de control | http://localhost:8080 | La vista del operador sobre toda la red |
+| Conductor D001 | http://localhost:9001 | Usted es el conductor: pide recargas a mano |
+| Punto de recarga CP_01 | http://localhost:8101 | La consola del cargador de Alicante |
+
+CP_01 y D001 funcionan **en manual**: nada ocurre hasta que usted actúa. Los
+demás (CP_02 en Madrid, CP_03 en Teruel y el conductor D002) son
+**automáticos** para que la red siempre tenga movimiento: D002 recorre su
+fichero de servicios y esos cargadores enchufan y desenchufan solos tras unos
+segundos. Todo pasa por el flujo real (Kafka, TLS, cifrado y base de datos).
+
+Una recarga manual completa:
+
+1. En el panel del conductor pulse **Solicitar recarga** en CP_01. La Central
+   la autoriza y el punto pasa a **Reservado**.
+2. En el panel de CP_01 pulse **Enchufar vehículo**. Pasa a **Suministrando**
+   y los dos paneles muestran la energía y el importe en vivo.
+3. Pulse **Desenchufar**. El conductor recibe su ticket en **Mis tickets**.
+
+Si no enchufa en 90 segundos, la Central cancela la reserva.
+
+| Conductor | Punto de recarga |
+|---|---|
+| ![Panel del conductor](docs/img/panel-conductor.png) | ![Panel del punto de recarga](docs/img/panel-cp.png) |
 
 Los secretos y la CA se generan la primera vez dentro de volúmenes de Docker.
 
@@ -111,8 +137,10 @@ Cosas que probar:
 | Entrar en modo operador | `docker compose exec central cat /etc/evcharging/secrets/operator_key` y péguela en **Modo operador** |
 | Simular una helada en Teruel | Cambie `"Teruel": 4.0` por `-3.0` en [deploy/demo/weather.json](deploy/demo/weather.json) |
 | Revocar la clave de un punto | Botón **Revocar clave** (modo operador) y vea en Auditoría cómo se emite la versión 2 |
+| Detectar una clave manipulada | **Clave incorrecta** en el panel de CP_01 durante una carga: la Central la detecta y lo audita |
+| Simular una avería | **Simular avería** en el panel de CP_01: la sesión se cierra y se factura lo suministrado |
 | Tirar un cargador | `docker compose stop cp-02-engine` (pasa a Averiado) y `docker compose start cp-02-engine` |
-| Ver tickets | `docker compose logs -f driver-d001` |
+| Ver los tickets del conductor automático | `docker compose logs -f driver-d002` |
 | Métricas | http://localhost:8080/metrics |
 
 `docker compose down -v` lo borra todo.
@@ -123,7 +151,7 @@ Cosas que probar:
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 make lint          # ruff + mypy --strict
-make test-unit     # 94 pruebas, ~15 s, sin Docker
+make test-unit     # 103 pruebas, ~15 s, sin Docker
 make test-integration   # Kafka y PostgreSQL reales con Testcontainers
 ```
 

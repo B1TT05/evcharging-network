@@ -7,7 +7,7 @@
 # Para simular una helada, edite deploy/demo/weather.json (p. ej. "Teruel": -3).
 
 x-app: &app
-  image: evcharging:1.0.0
+  image: evcharging:1.1.0
   build: .
   restart: unless-stopped
   environment: &env
@@ -38,7 +38,7 @@ x-monitor: &monitor
 
 services:
   init:
-    image: evcharging:1.0.0
+    image: evcharging:1.1.0
     build: .
     restart: "no"
     entrypoint: ["sh", "-c"]
@@ -149,9 +149,14 @@ services:
 
   # ---------------------------------------------------------------- puntos de recarga
   # Engine y Monitor de cada CP comparten red (localhost) y volumen de estado.
+  # CP_01 funciona en manual: se enchufa y desenchufa desde su panel (http://localhost:8101).
+  # El panel lo publica el Engine; el Monitor comparte su red, así que el puerto va aquí.
   cp-01-engine:
     <<: *engine
-    environment: { <<: *env, EVC_CP_ID: CP_01, EVC_POWER_KW: "22" }
+    command: ["engine"]
+    ports: ["8101:8101"]
+    environment:
+      { <<: *env, EVC_CP_ID: CP_01, EVC_POWER_KW: "22", EVC_WEB_HOST: 0.0.0.0, EVC_WEB_PORT: "8101" }
     volumes: [cp01-state:/var/lib/evcharging]
   cp-01-monitor:
     <<: *monitor
@@ -186,13 +191,15 @@ services:
     volumes: [cp03-state:/var/lib/evcharging, secrets:/etc/evcharging/secrets:ro, certs:/etc/evcharging/certs:ro]
 
   # ---------------------------------------------------------------- conductores
+  # D001 es un conductor humano: pide recargas desde su panel (http://localhost:9001).
   driver-d001:
     <<: *app
-    command: ["driver", "--services", "/etc/evcharging/demo/servicios-d001.txt", "--loop"]
-    environment: { <<: *env, EVC_DRIVER_ID: D001 }
-    volumes: [./deploy/demo:/etc/evcharging/demo:ro]
+    command: ["driver"]
+    ports: ["9001:9001"]
+    environment: { <<: *env, EVC_DRIVER_ID: D001, EVC_WEB_HOST: 0.0.0.0, EVC_WEB_PORT: "9001" }
     depends_on:
       central: { condition: service_healthy }
+  # D002 es automático: recorre su fichero de servicios en bucle (solo CP automáticos).
   driver-d002:
     <<: *app
     command: ["driver", "--services", "/etc/evcharging/demo/servicios-d002.txt", "--loop"]

@@ -52,7 +52,7 @@ jobs:
     needs: [lint, test]
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t evcharging:1.0.0 .
+      - run: docker build -t evcharging:1.1.0 .
       - run: docker compose up -d --no-build
       - name: Prueba de humo de la demo
         run: bash scripts/smoke.sh

@@ -1,5 +1,20 @@
 # Cambios
 
+## 1.1.0 (2026-12-17)
+
+### Paneles
+- Panel web del conductor (`evcharging driver --web-port`): red en vivo,
+  petición de recarga con un clic, energía e importe mientras carga y tickets.
+- Panel web de cada punto de recarga (`evcharging engine --web-port`): estado,
+  sesión, clave y acciones de enchufar, desenchufar, avería y clave incorrecta.
+- Estilos, cabeceras de seguridad y WebSocket comunes a los tres paneles.
+
+### Demo
+- CP_01 y el conductor D001 funcionan en manual desde sus paneles
+  (http://localhost:8101 y http://localhost:9001). CP_02, CP_03 y D002 siguen
+  en automático.
+- La prueba de humo comprueba también los dos paneles nuevos.
+
 ## 1.0.0 (2026-12-17)
 
 Primera versión como producto, reescrita desde cero a partir de la práctica de

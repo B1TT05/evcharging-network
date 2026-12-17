@@ -78,12 +78,23 @@ Teclas del Engine interactivo: **E** enchufar, **D** desenchufar, **C** avería,
 **O** reparar, **X** clave incorrecta, **R** restaurar clave, **S** estado,
 **Q** salir.
 
+Con `--web-port 8101` el Engine sirve además su **panel web** con las mismas
+acciones. Escucha en `127.0.0.1` salvo que se indique `--web-host 0.0.0.0`:
+es una consola de mantenimiento y no lleva autenticación, así que solo debe
+exponerse en una red de confianza. Sin terminal (por ejemplo en un contenedor)
+el panel sustituye al teclado.
+
 ### 4. PC2: conductores
 
 ```bash
-evcharging driver --driver-id D001 --kafka 192.168.1.10:9092                # interactivo
-evcharging driver --driver-id D002 --kafka 192.168.1.10:9092 --services servicios.txt
+evcharging driver --driver-id D001 --kafka 192.168.1.10:9092 --web-port 9001  # panel web
+evcharging driver --driver-id D002 --kafka 192.168.1.10:9092                  # consola
+evcharging driver --driver-id D003 --kafka 192.168.1.10:9092 --services servicios.txt
 ```
+
+El panel del conductor (`http://localhost:9001`) muestra la red en vivo, pide
+recargas, sigue la carga y guarda los tickets de la sesión. Como el del CP,
+escucha en `127.0.0.1` por defecto.
 
 ### Puertos
 
@@ -94,6 +105,8 @@ evcharging driver --driver-id D002 --kafka 192.168.1.10:9092 --services servicio
 | PC1 | 7070 | Central: Monitores (TLS) |
 | PC1 | 8080 | Central: API y panel |
 | PC3 | 8443 | Registry (HTTPS) |
+| PC3 | 8101… | Panel de cada CP (opcional, red local) |
+| PC2 | 9001… | Panel de cada conductor (opcional, red local) |
 
 ## Operación
 

@@ -18,7 +18,7 @@ coverage:
 	pytest tests/unit --cov --cov-report=term --cov-report=html
 
 image:
-	docker build -t evcharging:1.0.0 .
+	docker build -t evcharging:1.1.0 .
 
 demo: image         ## Demo completa en http://localhost:8080
 	docker compose up -d --no-build
