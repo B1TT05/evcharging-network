@@ -50,7 +50,7 @@ El Monitor reenvía al Engine `START`, `CANCEL`, `STOP`, `RESUME`,
 |---|---|---|---|
 | `evc.driver.requests` | driver_id | Driver → Central | `{"type": "request_charge", "driver_id", "cp_id", "ts"}` |
 | `evc.driver.<id>.events` | driver_id | Central → Driver | `type`: `authorized`, `denied`, `progress`, `incident`, `cancelled`, `ticket` |
-| `evc.cp.telemetry` | cp_id | Engine → Central | `{"cp_id", "key_version", "data": <Fernet>}` |
+| `evc.cp.telemetry` | cp_id | Engine → Central | `{"cp_id", "key_version", "ts", "data": <Fernet>}` |
 | `evc.cp.status` | — | Central → Drivers | Estado público de la red cada 2 s |
 
 Contenido cifrado de la telemetría:

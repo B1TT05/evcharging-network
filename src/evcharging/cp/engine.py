@@ -167,6 +167,7 @@ class Engine:
         envelope = {
             "cp_id": self.cp_id,
             "key_version": self.key_version,
+            "ts": payload["ts"],
             "data": encrypt_json(payload, self.key),
         }
         try:

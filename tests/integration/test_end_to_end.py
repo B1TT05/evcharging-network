@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import threading
+import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -33,18 +34,31 @@ def system(tmp_path: Path, kafka_bootstrap: str, postgres_url: str) -> Iterator[
     sys = System(tmp_path, db_url, bus, flush=lambda: bus.flush(5) == 0)
     bus.ensure_topics([topics.DRIVER_REQUESTS, topics.CP_TELEMETRY, topics.CP_STATUS])
     stop = threading.Event()
+    # Los consumidores leen desde el principio (en un Kafka recién arrancado el
+    # primer reparto de particiones puede tardar más que la primera petición) y
+    # descartan lo publicado por pruebas anteriores, como hace la Central.
+    started = time.time() - 1
 
-    def on_request(_t: str, _k: str | None, v: dict[str, Any]) -> None:
+    def fresh(
+        handler: Callable[[dict[str, Any]], None],
+    ) -> Callable[[str, str | None, dict[str, Any]], None]:
+        def wrapped(_t: str, _k: str | None, v: dict[str, Any]) -> None:
+            if float(v.get("ts", 0)) >= started:
+                handler(v)
+
+        return wrapped
+
+    def on_request(v: dict[str, Any]) -> None:
         bus.ensure_topics([topics.driver_topic(v["driver_id"])])
         sys.central.request_charge(v["driver_id"], v["cp_id"])
 
     threads = [
         threading.Thread(
-            target=bus.consume, args=([topic], group, handler, stop, "latest"), daemon=True
+            target=bus.consume, args=([topic], group, fresh(handler), stop, "earliest"), daemon=True
         )
         for topic, group, handler in (
             (topics.DRIVER_REQUESTS, f"{schema}-req", on_request),
-            (topics.CP_TELEMETRY, f"{schema}-tel", lambda _t, _k, v: sys.central.telemetry(v)),
+            (topics.CP_TELEMETRY, f"{schema}-tel", sys.central.telemetry),
         )
     ]
     for thread in threads:
