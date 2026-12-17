@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import secrets
+import sys
 import threading
 import time
 from pathlib import Path
@@ -48,6 +49,15 @@ def _given(**kwargs: Any) -> dict[str, Any]:
 
 def _logging(settings: Any) -> None:
     setup_logging(settings.log_level, settings.log_json)
+
+
+def _serve_panel(app_: Any, host: str, port: int, title: str) -> None:
+    """Sirve un panel web en segundo plano (HTTP; pensado para la red local)."""
+    import uvicorn
+
+    config = uvicorn.Config(app_, host=host, port=port, log_config=None, access_log=False)
+    threading.Thread(target=uvicorn.Server(config).run, daemon=True, name="panel").start()
+    console.print(f"{title}: [bold]http://{host}:{port}[/]")
 
 
 @app.command()
@@ -97,6 +107,10 @@ def engine(
         typer.Option("--auto/--interactive", help="Simular conductores automáticamente"),
     ] = None,
     power_kw: Annotated[float | None, typer.Option(help="Potencia del cargador en kW")] = None,
+    web_port: Annotated[
+        int | None, typer.Option(help="Puerto del panel web del CP (desactivado si se omite)")
+    ] = None,
+    web_host: Annotated[str | None, typer.Option(help="Interfaz del panel web")] = None,
 ) -> None:
     """Arranca el Engine de un CP (simulador del hardware)."""
     from evcharging.common.bus import KafkaBus
@@ -109,7 +123,16 @@ def engine(
         keyboard_loop,
     )
 
-    s = EngineSettings(**_given(cp_id=cp_id, listen_port=listen_port, auto=auto, power_kw=power_kw))
+    s = EngineSettings(
+        **_given(
+            cp_id=cp_id,
+            listen_port=listen_port,
+            auto=auto,
+            power_kw=power_kw,
+            web_port=web_port,
+            web_host=web_host,
+        )
+    )
     _logging(s)
     bus = KafkaBus(
         KafkaSettings(**_given(bootstrap=kafka)).client_config(), client_id=f"evc-engine-{s.cp_id}"
@@ -126,12 +149,20 @@ def engine(
     stop = server.stop_event
     threading.Thread(target=server.serve_forever, daemon=True).start()
     threading.Thread(target=charging_loop, args=(eng, stop), daemon=True).start()
-    if s.auto:
-        threading.Thread(
-            target=auto_driver,
-            daemon=True,
-            args=(eng, stop, s.auto_plug_delay_s, s.auto_charge_min_s, s.auto_charge_max_s),
-        ).start()
+    if s.web_port is not None:
+        from evcharging.cp.web import create_app as cp_panel
+
+        panel = cp_panel(eng, monitor_info=lambda: {"connected": server.connected})
+        _serve_panel(panel, s.web_host, s.web_port, f"Panel del CP {s.cp_id}")
+    # Sin terminal (p. ej. en un contenedor) el teclado no sirve: el panel web lo sustituye.
+    interactive = not s.auto and sys.stdin.isatty()
+    if not interactive:
+        if s.auto:
+            threading.Thread(
+                target=auto_driver,
+                daemon=True,
+                args=(eng, stop, s.auto_plug_delay_s, s.auto_charge_min_s, s.auto_charge_max_s),
+            ).start()
         try:
             stop.wait()
         except KeyboardInterrupt:
@@ -228,12 +259,14 @@ def driver(
     services: Annotated[Path | None, typer.Option(help="Fichero con un CP por línea")] = None,
     kafka: Annotated[str | None, typer.Option(help="Bootstrap de Kafka host:puerto")] = None,
     loop: Annotated[bool, typer.Option(help="Repetir el fichero indefinidamente")] = False,
+    web_port: Annotated[int | None, typer.Option(help="Puerto del panel web del conductor")] = None,
+    web_host: Annotated[str | None, typer.Option(help="Interfaz del panel web")] = None,
 ) -> None:
     """Aplicación del conductor (interactiva o con fichero de servicios)."""
     from evcharging.common.bus import KafkaBus
     from evcharging.driver.client import DriverClient, read_services
 
-    s = DriverSettings(**_given(driver_id=driver_id))
+    s = DriverSettings(**_given(driver_id=driver_id, web_port=web_port, web_host=web_host))
     _logging(s)
     bus = KafkaBus(
         KafkaSettings(**_given(bootstrap=kafka)).client_config(),
@@ -242,6 +275,20 @@ def driver(
     client = DriverClient(s.driver_id, bus, _print_event, s.central_timeout_s)
     client.start()
     console.print(f"Conductor [bold]{s.driver_id}[/] conectado a Kafka")
+    if s.web_port is not None:
+        from evcharging.driver.web import create_app as driver_panel
+
+        panel = driver_panel(client, response_timeout_s=s.response_timeout_s)
+        _serve_panel(panel, s.web_host, s.web_port, f"Panel del conductor {s.driver_id}")
+        if services is None:
+            try:
+                threading.Event().wait()
+            except KeyboardInterrupt:
+                pass
+            finally:
+                client.close()
+                bus.close()
+            return
     deadline = time.monotonic() + 3 * s.central_timeout_s
     while not client.central_alive and time.monotonic() < deadline:
         time.sleep(0.5)

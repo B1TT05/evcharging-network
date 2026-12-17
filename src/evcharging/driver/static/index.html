@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EVCharging · Conductor</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/assets/favicon.svg" alt="" class="logo">
+      <div>
+        <h1>EVCharging</h1>
+        <p class="subtitle">Conductor <strong id="driver-id">–</strong></p>
+      </div>
+    </div>
+    <div class="health">
+      <span class="pill" id="h-live">Tiempo real</span>
+      <span class="pill" id="h-central">Central</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="layout-2">
+      <section class="panel hero" aria-live="polite">
+        <h2>Mi recarga</h2>
+        <div id="idle"><p class="muted">Elija un punto de recarga disponible para empezar.</p></div>
+        <div id="ongoing" class="hidden hero">
+          <div class="status-line">
+            <span class="badge large" id="phase-badge"></span>
+            <strong id="phase-cp"></strong>
+          </div>
+          <p class="muted" id="phase-text"></p>
+          <div class="progress" id="phase-progress"><span></span></div>
+          <dl class="stats">
+            <div class="stat"><dt>Energía</dt><dd id="live-energy">–</dd></div>
+            <div class="stat"><dt>Importe</dt><dd id="live-amount">–</dd></div>
+            <div class="stat"><dt>Precio</dt><dd id="live-price">–</dd></div>
+          </dl>
+        </div>
+        <div id="last" class="result hidden"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Puntos de recarga</h2>
+          <span class="muted" id="network-note"></span></div>
+        <div id="cps" class="cp-grid"><p class="empty">Esperando el estado de la red…</p></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Mis tickets</h2></div>
+      <div class="tab-body">
+        <table>
+          <thead><tr><th>Fin</th><th>CP</th><th>Estado</th><th class="num">kWh</th>
+            <th class="num">€/kWh</th><th class="num">Importe</th><th>Motivo</th></tr></thead>
+          <tbody id="tickets"><tr><td colspan="7" class="empty">Aún no hay tickets.</td></tr></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <template id="cp-card">
+    <article class="cp">
+      <header><h3 class="cp-id"></h3><span class="badge"></span></header>
+      <p class="loc"></p>
+      <dl>
+        <div><dt>Precio</dt><dd class="price">–</dd></div>
+        <div><dt>Temperatura</dt><dd class="temp">–</dd></div>
+      </dl>
+      <button class="btn primary cp-action">Solicitar recarga</button>
+    </article>
+  </template>
+</body>
+</html>

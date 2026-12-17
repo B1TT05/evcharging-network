@@ -173,6 +173,8 @@ class EngineSettings(_Base):
     auto_plug_delay_s: float = 2.0
     auto_charge_min_s: float = 8.0
     auto_charge_max_s: float = 16.0
+    web_host: str = "127.0.0.1"
+    web_port: int | None = None
 
 
 class DriverSettings(_Base):
@@ -180,6 +182,8 @@ class DriverSettings(_Base):
     central_timeout_s: float = 10.0
     response_timeout_s: float = 15.0
     pause_between_services_s: float = 4.0
+    web_host: str = "127.0.0.1"
+    web_port: int | None = None
 
 
 class WeatherSettings(_Base):

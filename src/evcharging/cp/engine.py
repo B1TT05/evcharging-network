@@ -88,6 +88,8 @@ class Engine:
         self.session: ActiveSession | None = None
         self.notices: list[str] = []
         self.send_to_monitor: Callable[[Message], bool] = lambda _m: False
+        self.on_notice: Callable[[str], None] = lambda _t: None
+        self.started_at = time.time()
         recovered = journal.load()
         if recovered is not None:
             if not recovered.ended:
@@ -105,6 +107,7 @@ class Engine:
         log.info(text)
         self.notices.append(text)
         del self.notices[:-50]
+        self.on_notice(text)
 
     @property
     def status(self) -> str:
@@ -118,6 +121,34 @@ class Engine:
             if self.session is not None and not self.session.ended:
                 return "RESERVED"
             return "OK"
+
+    def state(self) -> dict[str, Any]:
+        """Instantánea para el panel del punto de recarga."""
+        with self._lock:
+            s = self.session
+            return {
+                "cp_id": self.cp_id,
+                "status": self.status,
+                "faulted": self.faulted,
+                "stopped": self.stopped,
+                "power_kw": self.power_kw,
+                "has_key": self.key is not None,
+                "key_ok": self.key is not None and self.key == self._good_key,
+                "key_version": self.key_version,
+                "session": None
+                if s is None
+                else {
+                    "session_id": s.session_id,
+                    "driver_id": s.driver_id,
+                    "price_per_kwh": s.price_per_kwh,
+                    "energy_kwh": round(s.energy_kwh, 3),
+                    "amount_eur": round(s.energy_kwh * s.price_per_kwh, 2),
+                    "plugged": s.plugged,
+                    "ended": s.ended,
+                    "end_reason": s.end_reason,
+                },
+                "notices": list(self.notices[-30:]),
+            }
 
     # ------------------------------------------------------------ telemetría
     def _publish(self, session: ActiveSession, ended: bool) -> bool:
@@ -242,7 +273,7 @@ class Engine:
             session_id=session_id, driver_id=driver_id, price_per_kwh=price
         )
         self.journal.save(self.session)
-        self._notice(f"Reservado para {driver_id}. Pulse E para enchufar el vehículo")
+        self._notice(f"Reservado para {driver_id}: enchufe el vehículo para empezar")
 
     # ------------------------------------------------------------ acciones locales
     def plug(self) -> bool:
@@ -304,6 +335,11 @@ class EngineServer:
         self._current: FramedConnection | None = None
         self._sock: socket.socket | None = None
         engine.send_to_monitor = self._send
+
+    @property
+    def connected(self) -> bool:
+        """Hay un Monitor conectado al Engine."""
+        return self._current is not None
 
     @property
     def bound_port(self) -> int:

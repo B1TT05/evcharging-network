@@ -181,6 +181,13 @@ class InMemoryBus:
         for handler in handlers:
             handler(topic, key, value)
 
+    def flush(self, timeout: float = 0) -> int:
+        """Sin cola pendiente: la entrega es síncrona."""
+        return 0
+
+    def ensure_topics(self, names: list[str]) -> None:
+        """Los topics en memoria se crean al publicar."""
+
     def subscribe(self, topic: str, handler: Handler) -> None:
         with self._lock:
             self._subscribers[topic].append(handler)

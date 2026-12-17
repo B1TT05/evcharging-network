@@ -93,6 +93,7 @@ def test_driver_gets_ticket_over_kafka(system: System, kafka_bootstrap: str) -> 
     assert session.status == "COMPLETED"
     assert float(session.amount_eur) == outcome["amount_eur"]
     d1.close()
+    d1.bus.close()
 
 
 def test_driver_file_mode_and_denials(system: System, kafka_bootstrap: str) -> None:
@@ -112,6 +113,7 @@ def test_driver_file_mode_and_denials(system: System, kafka_bootstrap: str) -> N
     assert [r["type"] if r else None for r in results] == ["ticket", "denied", "ticket"]
     assert len(d1.tickets) == 2
     d1.close()
+    d1.bus.close()
 
 
 def test_engine_crash_mid_charge_is_billed_after_restart(
@@ -146,3 +148,4 @@ def test_engine_crash_mid_charge_is_billed_after_restart(
     assert outcome["status"] == "INTERRUPTED"
     assert outcome["energy_kwh"] > 0.5
     d1.close()
+    d1.bus.close()

@@ -108,3 +108,30 @@ dialog menu { display: flex; justify-content: flex-end; gap: 8px; padding: 0; ma
 .error { color: var(--fault); font-size: 13px; }
 .toast { position: fixed; right: 20px; bottom: 20px; background: var(--text); color: var(--bg);
          padding: 10px 16px; border-radius: 10px; font-size: 14px; max-width: 360px; z-index: 10; }
+
+/* ---------------------------------------------------------------- paneles de conductor y CP */
+.layout-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: 24px; }
+@media (max-width: 900px) { .layout-2 { grid-template-columns: 1fr; } }
+.hero { display: grid; gap: 14px; align-content: start; }
+.hero .big { font-size: 34px; font-weight: 700; font-variant-numeric: tabular-nums; margin: 0; }
+.hero .muted, .muted { color: var(--muted); margin: 0; font-size: 13px; }
+.status-line { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.badge.large { font-size: 15px; padding: 6px 14px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 12px; }
+.stat { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.stat dt { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.stat dd { margin: 4px 0 0; font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.btn-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.btn.big { padding: 12px 14px; font-size: 14px; font-weight: 600; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.progress { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.progress > span { display: block; height: 100%; width: 35%; background: var(--charging);
+                   animation: slide 1.2s ease-in-out infinite; }
+@keyframes slide { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+.result { border-radius: 10px; padding: 12px 14px; border: 1px solid var(--line); }
+.result.ok { border-color: color-mix(in srgb, var(--ok) 50%, transparent); }
+.result.ko { border-color: color-mix(in srgb, var(--fault) 50%, transparent); color: var(--fault); }
+.cp .cp-action { margin-top: 4px; }
+.notices { list-style: none; margin: 0; padding: 0; max-height: 280px; overflow: auto; }
+.notices li { padding: 7px 2px; border-bottom: 1px solid var(--line, rgba(127,127,127,.2)); font-size: 13px; }
+.notices li:first-child { font-weight: 600; }

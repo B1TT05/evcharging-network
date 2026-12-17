@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EVCharging · Punto de recarga</title>
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/assets/favicon.svg" alt="" class="logo">
+      <div>
+        <h1>EVCharging</h1>
+        <p class="subtitle">Punto de recarga <strong id="cp-id">–</strong></p>
+      </div>
+    </div>
+    <div class="health">
+      <span class="pill" id="h-live">Tiempo real</span>
+      <span class="pill" id="h-monitor">Monitor</span>
+      <span class="pill" id="h-key">Clave</span>
+    </div>
+  </header>
+
+  <main>
+    <div class="layout-2">
+      <section class="panel hero" aria-live="polite">
+        <h2>Estado del cargador</h2>
+        <div class="status-line">
+          <span class="badge large" id="status-badge">–</span>
+          <span class="muted" id="status-text"></span>
+        </div>
+        <div class="progress hidden" id="charging-progress"><span></span></div>
+        <dl class="stats">
+          <div class="stat"><dt>Conductor</dt><dd id="s-driver">–</dd></div>
+          <div class="stat"><dt>Energía</dt><dd id="s-energy">–</dd></div>
+          <div class="stat"><dt>Importe</dt><dd id="s-amount">–</dd></div>
+          <div class="stat"><dt>Precio</dt><dd id="s-price">–</dd></div>
+        </dl>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head"><h2>Acciones</h2><span class="muted">Consola local del cargador</span></div>
+        <div class="btn-grid">
+          <button class="btn primary big" data-action="plug">Enchufar vehículo</button>
+          <button class="btn big" data-action="unplug">Desenchufar</button>
+          <button class="btn danger big" data-action="fault">Simular avería</button>
+          <button class="btn big" data-action="repair">Reparar</button>
+          <button class="btn danger big" data-action="corrupt-key">Clave incorrecta</button>
+          <button class="btn big" data-action="restore-key">Restaurar clave</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head"><h2>Avisos</h2></div>
+      <ul class="notices" id="notices"><li class="empty">Sin avisos.</li></ul>
+    </section>
+  </main>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+</body>
+</html>

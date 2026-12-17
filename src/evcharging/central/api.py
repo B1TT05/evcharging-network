@@ -8,19 +8,18 @@ from collections.abc import AsyncIterator, Callable
 from pathlib import Path
 from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, WebSocket
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import PlainTextResponse
-from fastapi.staticfiles import StaticFiles
 from prometheus_client import CollectorRegistry, generate_latest
 from prometheus_client.core import CounterMetricFamily, GaugeMetricFamily
 from pydantic import BaseModel, Field
-from starlette.websockets import WebSocketDisconnect
 
 from evcharging import __version__
 from evcharging.central.core import Central
-from evcharging.central.events import EventHub
 from evcharging.central.model import CPStatus, valid_id
+from evcharging.common.events import EventHub
+from evcharging.common.web import add_security_headers, add_websocket, mount_static
 from evcharging.security.audit import AuditEvent
 from evcharging.security.crypto import constant_time_in
 from evcharging.security.lockout import LockoutTracker
@@ -78,18 +77,7 @@ def create_app(
             CORSMiddleware, allow_origins=cors_origins, allow_methods=["*"], allow_headers=["*"]
         )
 
-    @app.middleware("http")
-    async def security_headers(request: Request, call_next: Any) -> Any:
-        response = await call_next(request)
-        response.headers.setdefault("X-Content-Type-Options", "nosniff")
-        response.headers.setdefault("X-Frame-Options", "DENY")
-        response.headers.setdefault("Referrer-Policy", "no-referrer")
-        response.headers.setdefault(
-            "Content-Security-Policy",
-            "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; "
-            "style-src 'self'; script-src 'self'",
-        )
-        return response
+    add_security_headers(app)
 
     def require(allowed: Callable[[], list[str]]) -> Callable[..., None]:
         def dependency(request: Request, x_api_key: Annotated[str | None, Header()] = None) -> None:
@@ -254,19 +242,8 @@ def create_app(
     def metrics() -> str:
         return generate_latest(registry).decode()
 
-    @app.websocket("/ws")
-    async def websocket(ws: WebSocket) -> None:
-        await ws.accept()
-        queue = hub.subscribe()
-        try:
-            await ws.send_json({"kind": "hello", "data": {"version": __version__}})
-            while True:
-                await ws.send_text(await queue.get())
-        except (WebSocketDisconnect, RuntimeError):
-            pass
-        finally:
-            hub.unsubscribe(queue)
+    add_websocket(app, hub, {"version": __version__})
 
     if STATIC_DIR.exists():
-        app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="panel")
+        mount_static(app, STATIC_DIR)
     return app
