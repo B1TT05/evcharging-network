@@ -1,0 +1,211 @@
+# Demo completa en una sola máquina:  docker compose up -d   ->  http://localhost:8080
+#
+# Levanta Kafka (KRaft), PostgreSQL, Registry (HTTPS), Central (sockets TLS + API),
+# servicio de clima, 3 puntos de recarga simulados y 2 conductores automáticos.
+# Los secretos y certificados se generan la primera vez en volúmenes propios.
+#
+# Para simular una helada, edite deploy/demo/weather.json (p. ej. "Teruel": -3).
+
+x-app: &app
+  image: evcharging:1.0.0
+  build: .
+  restart: unless-stopped
+  environment: &env
+    EVC_LOG_LEVEL: INFO
+    EVC_KAFKA_BOOTSTRAP: kafka:19092
+    EVC_TLS_CA: /etc/evcharging/certs/ca.pem
+  volumes: &vols
+    - secrets:/etc/evcharging/secrets:ro
+    - certs:/etc/evcharging/certs:ro
+
+x-db: &db
+  EVC_DATABASE_URL: postgresql://evc:${POSTGRES_PASSWORD:-evc-demo}@postgres:5432/evcharging
+  EVC_MASTER_KEY_FILE: /etc/evcharging/secrets/master_key
+  EVC_OPERATOR_KEYS_FILE: /etc/evcharging/secrets/operator_key
+
+x-engine: &engine
+  <<: *app
+  command: ["engine", "--auto"]
+  depends_on:
+    kafka: { condition: service_healthy }
+
+x-monitor: &monitor
+  <<: *app
+  command: ["monitor"]
+  depends_on:
+    central: { condition: service_healthy }
+    registry: { condition: service_healthy }
+
+services:
+  init:
+    image: evcharging:1.0.0
+    build: .
+    restart: "no"
+    entrypoint: ["sh", "-c"]
+    command:
+      - >-
+        evcharging keys --out /etc/evcharging/secrets &&
+        evcharging pki init --out /etc/evcharging/certs
+        --server central:central,localhost,127.0.0.1
+        --server registry:registry,localhost,127.0.0.1
+    volumes:
+      - secrets:/etc/evcharging/secrets
+      - certs:/etc/evcharging/certs
+
+  kafka:
+    image: apache/kafka:4.1.1
+    restart: unless-stopped
+    ports: ["9092:9092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: INTERNAL://:19092,EXTERNAL://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:19092,EXTERNAL://${KAFKA_HOST:-localhost}:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@localhost:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_LOG_RETENTION_HOURS: 168
+    volumes: [kafka-data:/var/lib/kafka/data]
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:19092 >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: evcharging
+      POSTGRES_USER: evc
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-evc-demo}
+    volumes: [pg-data:/var/lib/postgresql]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U evc -d evcharging"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  registry:
+    <<: *app
+    command: ["registry"]
+    ports: ["8443:8443"]
+    environment:
+      <<: [*env, *db]
+      EVC_ENROLLMENT_KEY_FILE: /etc/evcharging/secrets/enrollment_key
+      EVC_TLS_CERT: /etc/evcharging/certs/registry.pem
+      EVC_TLS_KEY: /etc/evcharging/certs/registry-key.pem
+    depends_on:
+      init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import ssl,urllib.request as u; u.urlopen('https://localhost:8443/health', context=ssl.create_default_context(cafile='/etc/evcharging/certs/ca.pem'))"]
+      interval: 5s
+      retries: 20
+
+  central:
+    <<: *app
+    command: ["central"]
+    ports: ["8080:8080", "7070:7070"]
+    environment:
+      <<: [*env, *db]
+      EVC_WEATHER_KEY_FILE: /etc/evcharging/secrets/weather_key
+      EVC_TLS_CERT: /etc/evcharging/certs/central.pem
+      EVC_TLS_KEY: /etc/evcharging/certs/central-key.pem
+      # El panel de la demo va por HTTP para no pedir confiar en la CA en el navegador.
+      # En producción: EVC_HTTP_TLS=true o un proxy inverso con TLS delante.
+      EVC_HTTP_TLS: "false"
+    depends_on:
+      init: { condition: service_completed_successfully }
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      registry: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8080/health')"]
+      interval: 5s
+      retries: 20
+
+  weather:
+    <<: *app
+    command: ["weather"]
+    environment:
+      <<: *env
+      EVC_CENTRAL_URL: http://central:8080
+      EVC_WEATHER_KEY_FILE: /etc/evcharging/secrets/weather_key
+      EVC_PROVIDER: ${WEATHER_PROVIDER:-static}
+      EVC_OPENWEATHER_API_KEY: ${OPENWEATHER_API_KEY:-}
+      EVC_STATIC_FILE: /etc/evcharging/demo/weather.json
+    volumes:
+      - secrets:/etc/evcharging/secrets:ro
+      - certs:/etc/evcharging/certs:ro
+      - ./deploy/demo:/etc/evcharging/demo:ro
+    depends_on:
+      central: { condition: service_healthy }
+
+  # ---------------------------------------------------------------- puntos de recarga
+  # Engine y Monitor de cada CP comparten red (localhost) y volumen de estado.
+  cp-01-engine:
+    <<: *engine
+    environment: { <<: *env, EVC_CP_ID: CP_01, EVC_POWER_KW: "22" }
+    volumes: [cp01-state:/var/lib/evcharging]
+  cp-01-monitor:
+    <<: *monitor
+    network_mode: service:cp-01-engine
+    environment: &monitor-env
+      <<: *env
+      EVC_CP_ID: CP_01
+      EVC_LOCATION: Alicante
+      EVC_CENTRAL_HOST: central
+      EVC_REGISTRY_URL: https://registry:8443
+      EVC_ENROLLMENT_KEY_FILE: /etc/evcharging/secrets/enrollment_key
+    volumes: [cp01-state:/var/lib/evcharging, secrets:/etc/evcharging/secrets:ro, certs:/etc/evcharging/certs:ro]
+
+  cp-02-engine:
+    <<: *engine
+    environment: { <<: *env, EVC_CP_ID: CP_02, EVC_POWER_KW: "50" }
+    volumes: [cp02-state:/var/lib/evcharging]
+  cp-02-monitor:
+    <<: *monitor
+    network_mode: service:cp-02-engine
+    environment: { <<: *monitor-env, EVC_CP_ID: CP_02, EVC_LOCATION: Madrid }
+    volumes: [cp02-state:/var/lib/evcharging, secrets:/etc/evcharging/secrets:ro, certs:/etc/evcharging/certs:ro]
+
+  cp-03-engine:
+    <<: *engine
+    environment: { <<: *env, EVC_CP_ID: CP_03, EVC_POWER_KW: "11" }
+    volumes: [cp03-state:/var/lib/evcharging]
+  cp-03-monitor:
+    <<: *monitor
+    network_mode: service:cp-03-engine
+    environment: { <<: *monitor-env, EVC_CP_ID: CP_03, EVC_LOCATION: Teruel }
+    volumes: [cp03-state:/var/lib/evcharging, secrets:/etc/evcharging/secrets:ro, certs:/etc/evcharging/certs:ro]
+
+  # ---------------------------------------------------------------- conductores
+  driver-d001:
+    <<: *app
+    command: ["driver", "--services", "/etc/evcharging/demo/servicios-d001.txt", "--loop"]
+    environment: { <<: *env, EVC_DRIVER_ID: D001 }
+    volumes: [./deploy/demo:/etc/evcharging/demo:ro]
+    depends_on:
+      central: { condition: service_healthy }
+  driver-d002:
+    <<: *app
+    command: ["driver", "--services", "/etc/evcharging/demo/servicios-d002.txt", "--loop"]
+    environment: { <<: *env, EVC_DRIVER_ID: D002 }
+    volumes: [./deploy/demo:/etc/evcharging/demo:ro]
+    depends_on:
+      central: { condition: service_healthy }
+
+volumes:
+  secrets:
+  certs:
+  kafka-data:
+  pg-data:
+  cp01-state:
+  cp02-state:
+  cp03-state:
