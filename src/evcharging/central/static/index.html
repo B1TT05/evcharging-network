@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EVCharging · Centro de control</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="favicon.svg" alt="" class="logo">
+      <div>
+        <h1>EVCharging Network</h1>
+        <p class="subtitle">Centro de control <span id="version"></span></p>
+      </div>
+    </div>
+    <div class="health" aria-label="Estado de los servicios">
+      <span class="pill" id="h-live" title="Conexión en tiempo real">Tiempo real</span>
+      <span class="pill" id="h-database" title="Base de datos">Base de datos</span>
+      <span class="pill" id="h-kafka" title="Kafka">Kafka</span>
+      <span class="pill" id="h-weather" title="Servicio de clima">Clima</span>
+    </div>
+    <div class="operator">
+      <button id="btn-login" class="btn ghost">Modo operador</button>
+      <button id="btn-logout" class="btn ghost hidden">Salir del modo operador</button>
+    </div>
+  </header>
+
+  <main>
+    <section class="kpis" aria-label="Indicadores">
+      <article class="kpi"><h2>Disponibles</h2><p id="k-available">–</p></article>
+      <article class="kpi"><h2>Suministrando</h2><p id="k-charging">–</p></article>
+      <article class="kpi"><h2>Fuera de servicio</h2><p id="k-out">–</p></article>
+      <article class="kpi"><h2>Desconectados</h2><p id="k-disconnected">–</p></article>
+      <article class="kpi"><h2>Energía 24 h</h2><p id="k-energy">–</p></article>
+      <article class="kpi"><h2>Facturado 24 h</h2><p id="k-revenue">–</p></article>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Puntos de recarga</h2>
+        <div class="legend">
+          <span class="dot s-AVAILABLE"></span>Disponible
+          <span class="dot s-RESERVED"></span>Reservado
+          <span class="dot s-CHARGING"></span>Suministrando
+          <span class="dot s-STOPPED"></span>Parado
+          <span class="dot s-FAULTED"></span>Averiado
+          <span class="dot s-DISCONNECTED"></span>Desconectado
+        </div>
+        <div class="actions operator-only hidden">
+          <button class="btn danger" id="btn-stop-all">Parar todos</button>
+          <button class="btn" id="btn-resume-all">Reanudar todos</button>
+        </div>
+      </div>
+      <div id="cps" class="cp-grid"><p class="empty">Sin puntos de recarga registrados.</p></div>
+    </section>
+
+    <section class="panel">
+      <nav class="tabs" role="tablist">
+        <button class="tab active" data-tab="sessions" role="tab">Sesiones</button>
+        <button class="tab" data-tab="drivers" role="tab">Conductores</button>
+        <button class="tab" data-tab="events" role="tab">Eventos</button>
+        <button class="tab operator-only hidden" data-tab="audit" role="tab">Auditoría</button>
+      </nav>
+      <div class="tab-body" id="tab-sessions">
+        <table>
+          <thead><tr><th>Inicio</th><th>CP</th><th>Conductor</th><th>Estado</th>
+            <th class="num">kWh</th><th class="num">Importe</th><th>Motivo</th></tr></thead>
+          <tbody id="sessions"></tbody>
+        </table>
+      </div>
+      <div class="tab-body hidden" id="tab-drivers">
+        <table>
+          <thead><tr><th>Conductor</th><th>Estado</th><th>CP</th><th>Detalle</th><th>Hora</th></tr></thead>
+          <tbody id="drivers"></tbody>
+        </table>
+      </div>
+      <div class="tab-body hidden" id="tab-events"><ol id="events" class="events"></ol></div>
+      <div class="tab-body hidden" id="tab-audit">
+        <table>
+          <thead><tr><th>Fecha</th><th>Origen</th><th>Evento</th><th>IP</th><th>CP</th>
+            <th>Conductor</th><th>Detalle</th></tr></thead>
+          <tbody id="audit"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <dialog id="login">
+    <form method="dialog" id="login-form">
+      <h2>Modo operador</h2>
+      <p>Introduce tu API key de operador. Se guarda solo en esta pestaña.</p>
+      <input type="password" id="api-key" autocomplete="off" placeholder="API key" required>
+      <p id="login-error" class="error hidden"></p>
+      <menu>
+        <button value="cancel" class="btn ghost" formnovalidate>Cancelar</button>
+        <button value="ok" class="btn primary" id="login-ok">Entrar</button>
+      </menu>
+    </form>
+  </dialog>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+  <template id="cp-card">
+    <article class="cp">
+      <header><h3 class="cp-id"></h3><span class="badge"></span></header>
+      <p class="loc"></p>
+      <dl>
+        <div><dt>Conductor</dt><dd class="driver">–</dd></div>
+        <div><dt>Energía</dt><dd class="energy">–</dd></div>
+        <div><dt>Importe</dt><dd class="amount">–</dd></div>
+        <div><dt>Temperatura</dt><dd class="temp">–</dd></div>
+      </dl>
+      <p class="warn hidden"></p>
+      <footer class="operator-only hidden">
+        <button class="btn small act-stop">Parar</button>
+        <button class="btn small act-resume">Reanudar</button>
+        <button class="btn small danger act-revoke" title="Revocar la clave de cifrado">Revocar clave</button>
+      </footer>
+    </article>
+  </template>
+</body>
+</html>
